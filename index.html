@@ -11,9 +11,10 @@
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121826;--card:#1b2334;--ink:#e8ecf5;--mute:#a3adc2;--line:#313c55;--blue:#93a9ff;--mark:#6b5d10}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Atkinson Hyperlegible',system-ui,sans-serif}
-button,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+button,input,textarea,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
 button{cursor:pointer;color:var(--blue);font-weight:700}
-input,textarea{width:100%}
+input,textarea,select{width:100%}
+.face{font-size:1.2rem;text-align:center;padding:24px 4px;white-space:pre-wrap;overflow-wrap:anywhere}
 [hidden]{display:none!important}
 header{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px}
 .corpo{display:flex}
@@ -63,7 +64,8 @@ const dia = (soma = 0) => { const d = new Date(); d.setDate(d.getDate() + soma);
 const br = s => s.split("-").reverse().join("/");
 const TELAS = ["Painel","Edital","Planejamento","Revisões","Flashcards","Questões","Material"];
 const SEMANA = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
-const vazio = () => ({ edital: "", disciplinas: [], semana: {} });
+const vazio = () => ({ edital: "", disciplinas: [], semana: {}, cartoes: [] });
+let filtro = "", virado = false, escolhida = "", topicoEscolhido = "";
 let dados = vazio(), tela = "Painel", ref, parar;
 const abertas = new Set();
 
@@ -111,6 +113,7 @@ const views = {
     return [
       cartao(texto("strong", `Andamento geral: ${pct(t)}%`), barra(pct(t)), texto("small", `${t.filter(x => x.e).length} de ${t.length} tópicos estudados`)),
       cartao(texto("strong", "Plano de hoje"), texto("div", dados.semana[new Date().getDay()] || "Nada planejado. Preencha em Planejamento.")),
+      cartao(texto("strong", `Flashcards para hoje: ${dados.cartoes.filter(c => c.prox <= dia()).length}`), botao("Treinar", () => ir("Flashcards"), "x")),
       cartao(texto("strong", `Revisões para hoje: ${hoje.length}`), botao("Ver revisões", () => ir("Revisões"), "x"))
     ];
   },
@@ -145,6 +148,48 @@ const views = {
         const c = el("input", { value: dados.semana[i] || "", placeholder: "Ex.: Português e Matemática, 2h", onchange: () => { dados.semana[i] = c.value; salvar(); } });
         return cartao(el("label", {}, s, c));
       })];
+  },
+  Flashcards() {
+    const nomeD = i => dados.disciplinas.find(d => d.id === i)?.nome || "Sem disciplina";
+    const opcoes = (lista, vazia, valor, aoMudar) => {
+      const s = el("select", {}, el("option", { value: "", textContent: vazia }), ...lista.map(x => el("option", { value: x.id, textContent: x.nome })));
+      s.value = valor; s.onchange = () => aoMudar(s.value); return s;
+    };
+    const doFiltro = dados.cartoes.filter(c => !filtro || c.d === filtro);
+    const fila = doFiltro.filter(c => c.prox <= dia()).sort((a, b) => (a.visto || 0) - (b.visto || 0));
+    const c = fila[0];
+    const responder = acertou => {
+      c.n = acertou ? (c.n || 0) + 1 : 0;
+      c.prox = dia(acertou ? [1, 3, 7, 15, 30][Math.min(c.n, 5) - 1] : 0);
+      c.visto = Date.now(); virado = false; salvar();
+    };
+    const treino = c
+      ? cartao(texto("small", `${nomeD(c.d)} · ${fila.length} para hoje`), texto("div", virado ? c.v : c.f, "face"),
+          virado
+            ? el("div", { className: "linha" }, botao("Errei", () => responder(false)), botao("Acertei", () => responder(true)))
+            : botao("Mostrar resposta", () => { virado = true; render(); }))
+      : cartao("Nenhum cartão para hoje.");
+
+    const disc = dados.disciplinas.find(d => d.id === escolhida);
+    const frente = el("textarea", { id: "frente", placeholder: "Frente (pergunta)" });
+    const verso = el("textarea", { id: "verso", placeholder: "Verso (resposta)" });
+    const novo = cartao(texto("strong", "Novo cartão"),
+      opcoes(dados.disciplinas, "Escolha a disciplina", escolhida, v => { escolhida = v; topicoEscolhido = ""; const a = frente.value, b = verso.value; render(); $("frente").value = a; $("verso").value = b; }),
+      opcoes(disc ? disc.topicos : [], "Tópico (opcional)", topicoEscolhido, v => topicoEscolhido = v),
+      frente, verso,
+      botao("Adicionar cartão", () => {
+        if (!disc || !frente.value.trim() || !verso.value.trim()) { $("aviso").textContent = "Escolha a disciplina e preencha frente e verso."; return; }
+        dados.cartoes.push({ id: id(), d: escolhida, t: topicoEscolhido, f: frente.value.trim(), v: verso.value.trim(), n: 0, prox: dia() });
+        salvar();
+      }));
+
+    const lista = el("details", { open: abertas.has("cartoes") }, texto("summary", `Meus cartões (${doFiltro.length})`),
+      ...doFiltro.map(x => {
+        const top = dados.disciplinas.flatMap(d => d.topicos).find(t => t.id === x.t);
+        return el("div", { className: "topico linha" }, el("div", {}, texto("div", x.f), texto("small", nomeD(x.d) + (top ? " · " + top.nome : ""))), excluir(dados.cartoes, x));
+      }));
+    lista.ontoggle = () => lista.open ? abertas.add("cartoes") : abertas.delete("cartoes");
+    return [opcoes(dados.disciplinas, "Todas as disciplinas", filtro, v => { filtro = v; virado = false; render(); }), treino, novo, lista];
   },
   "Revisões"() {
     const l = pendentes(), hoje = l.filter(([, t]) => t.prox <= dia()), depois = l.filter(([, t]) => t.prox > dia());
@@ -182,7 +227,7 @@ if (typeof firebaseConfig === "undefined") {
       $("app").hidden = false;
       $("aviso").textContent = s.metadata.fromCache ? "Sem conexão" : "Salvo";
       // não redesenha enquanto a pessoa digita
-      if (!/TEXTAREA|INPUT/.test(document.activeElement.tagName) || document.activeElement.type === "checkbox") render();
+      if (!/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName) || document.activeElement.type === "checkbox") render();
     }, e => $("aviso").textContent = "Erro ao carregar: " + e.message);
   });
 }
