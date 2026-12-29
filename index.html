@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google" content="notranslate">
 <title>Meus estudos</title>
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Saira+Condensed:wght@800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}
@@ -32,9 +34,10 @@ summary{cursor:pointer;font-weight:700}
 small,.mudo{color:var(--mute)}
 @media(max-width:700px){.corpo{display:block}nav{display:flex;width:auto;min-height:0;overflow-x:auto;border:0;border-bottom:1px solid var(--line)}}
 
-:root{color-scheme:dark;--bg:#08090a;--card:#121417ee;--ink:#f4f2ee;--mute:#a7a8ab;--line:#2b2e33;--blue:#f6c10e;--mark:#f6c10e;--veu:#08090ad9}
-:root[data-tema=claro]{color-scheme:light;--bg:#f1f0ec;--card:#fffffff2;--ink:#15171a;--mute:#5a5d63;--line:#d4d2cb;--blue:#7a5c00;--mark:#f6c10e;--veu:#f1f0ece6}
-body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(var(--veu),var(--veu)),url("fundo.jpg") center/cover,var(--bg)}
+:root{color-scheme:dark;--bg:#08090a;--card:#121417ee;--ink:#f4f2ee;--mute:#a7a8ab;--line:#2b2e33;--blue:#f6c10e;--mark:#f6c10e;--veu:#08090ab8}
+:root[data-tema=claro]{color-scheme:light;--bg:#f1f0ec;--card:#fffffff2;--ink:#15171a;--mute:#5a5d63;--line:#d4d2cb;--blue:#7a5c00;--mark:#f6c10e;--veu:#f1f0ecd1}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(var(--veu),var(--veu)),url("fundo.jpg") right center/auto 100% no-repeat,var(--bg)}
+@media(max-width:700px){body::before{background:linear-gradient(var(--veu),var(--veu)),url("fundo.jpg") center/cover,var(--bg)}}
 header{border-top:3px solid var(--mark)}
 header strong,h2,.titulo,.numero{font-family:'Saira Condensed',sans-serif;text-transform:uppercase;letter-spacing:.03em}
 header strong{font-size:1.5rem;margin-right:auto}
@@ -50,11 +53,14 @@ button,.cartao,details,input,textarea,select{border-radius:3px}
 #entrar{width:100%;background:var(--mark);border-color:var(--mark);color:#111;padding:12px;text-transform:uppercase}
 header{flex-wrap:wrap}
 #troca{width:auto;max-width:240px}
+.logo{width:40px;height:40px;border-radius:50%;background:#fff}
+.logo.grande{width:120px;height:120px}
 </style>
 </head>
 <body>
-<header><strong>Meus estudos</strong><select id="troca" aria-label="Edital aberto" hidden></select><small id="aviso" role="status">Carregando…</small><button id="tema" type="button"></button><button id="sair" hidden>Sair</button></header>
+<header><img src="logo.png" alt="" class="logo"><strong>Meus estudos</strong><select id="troca" aria-label="Edital aberto" hidden></select><small id="aviso" role="status">Carregando…</small><button id="tema" type="button"></button><button id="sair" hidden>Sair</button></header>
 <section id="login" hidden>
+<img src="logo.png" alt="" class="logo grande">
 <div class="titulo">Meus estudos<b>Rumo à aprovação.</b></div>
 <div class="cartao"><p>Entre com a sua conta Google autorizada.</p><button id="entrar" type="button">Entrar com Google</button><p id="erro" role="alert"></p></div>
 </section>
