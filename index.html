@@ -46,10 +46,16 @@ button,.cartao,details,input,textarea,select{border-radius:3px}
 .titulo b{display:block;color:var(--blue)}
 .grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
 .numero{font-size:2.6rem;color:var(--blue);line-height:1.2}
+#login{max-width:420px;margin:8vh auto;padding:0 16px;text-align:center}
+#entrar{width:100%;background:var(--mark);border-color:var(--mark);color:#111;padding:12px;text-transform:uppercase}
 </style>
 </head>
 <body>
-<header><strong>Meus estudos</strong><small id="aviso" role="status">Carregando…</small><button id="tema" type="button"></button><button id="entrar" hidden>Entrar com Google</button><button id="sair" hidden>Sair</button></header>
+<header><strong>Meus estudos</strong><small id="aviso" role="status">Carregando…</small><button id="tema" type="button"></button><button id="sair" hidden>Sair</button></header>
+<section id="login" hidden>
+<div class="titulo">Meus estudos<b>Rumo à aprovação.</b></div>
+<div class="cartao"><p>Entre com a sua conta Google autorizada.</p><button id="entrar" type="button">Entrar com Google</button><p id="erro" role="alert"></p></div>
+</section>
 <div class="corpo" id="app" hidden><nav id="menu"></nav><main id="tela"></main></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -236,11 +242,11 @@ if (typeof firebaseConfig === "undefined") {
 } else {
   firebase.initializeApp(firebaseConfig);
   const auth = firebase.auth(), db = firebase.firestore();
-  $("entrar").onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => $("aviso").textContent = e.message);
+  $("entrar").onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider().setCustomParameters({ prompt: "select_account" })).catch(e => $("erro").textContent = "Não foi possível entrar: " + e.message);
   $("sair").onclick = () => auth.signOut();
   auth.onAuthStateChanged(user => {
     if (parar) parar();
-    $("entrar").hidden = !!user; $("sair").hidden = !user; $("app").hidden = true;
+    $("login").hidden = !!user; if (user) $("erro").textContent = ""; $("sair").hidden = !user; $("app").hidden = true;
     $("aviso").textContent = user ? "Carregando…" : "Entre para ver seus estudos.";
     dados = vazio();
     if (!user) return;
@@ -255,7 +261,10 @@ if (typeof firebaseConfig === "undefined") {
       $("aviso").textContent = s.metadata.fromCache ? "Sem conexão" : "Salvo";
       // não redesenha enquanto a pessoa digita
       if (!/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName) || document.activeElement.type === "checkbox") render();
-    }, e => $("aviso").textContent = "Erro ao carregar: " + e.message);
+    }, e => {
+      if (e.code !== "permission-denied") return $("aviso").textContent = "Erro ao carregar: " + e.message;
+      auth.signOut().then(() => $("erro").textContent = `A conta ${user.email} não está autorizada.`);
+    });
   });
 }
 </script>
