@@ -48,10 +48,12 @@ button,.cartao,details,input,textarea,select{border-radius:3px}
 .numero{font-size:2.6rem;color:var(--blue);line-height:1.2}
 #login{max-width:420px;margin:8vh auto;padding:0 16px;text-align:center}
 #entrar{width:100%;background:var(--mark);border-color:var(--mark);color:#111;padding:12px;text-transform:uppercase}
+header{flex-wrap:wrap}
+#troca{width:auto;max-width:240px}
 </style>
 </head>
 <body>
-<header><strong>Meus estudos</strong><small id="aviso" role="status">Carregando…</small><button id="tema" type="button"></button><button id="sair" hidden>Sair</button></header>
+<header><strong>Meus estudos</strong><select id="troca" aria-label="Edital aberto" hidden></select><small id="aviso" role="status">Carregando…</small><button id="tema" type="button"></button><button id="sair" hidden>Sair</button></header>
 <section id="login" hidden>
 <div class="titulo">Meus estudos<b>Rumo à aprovação.</b></div>
 <div class="cartao"><p>Entre com a sua conta Google autorizada.</p><button id="entrar" type="button">Entrar com Google</button><p id="erro" role="alert"></p></div>
@@ -94,7 +96,15 @@ const TELAS = ["Painel","Edital","Planejamento","Revisões","Flashcards","Quest�
 const SEMANA = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
 const vazio = () => ({ edital: "", disciplinas: [], semana: {}, cartoes: [] });
 let filtro = "", virado = false, escolhida = "", topicoEscolhido = "";
-let dados = vazio(), tela = "Painel", ref, parar, pararAdm, admin = false, autorizados = [];
+const novoEdital = (nome = "", i = id()) => ({ ...vazio(), id: i, edital: nome });
+let conta, dados;
+const abrir = i => {
+  dados = conta.editais.find(e => e.id === i) || conta.editais[0];
+  conta.atual = dados.id; filtro = ""; escolhida = ""; topicoEscolhido = ""; virado = false;
+};
+const zerar = () => { conta = { editais: [novoEdital("", "principal")], atual: "principal" }; abrir("principal"); };
+zerar();
+let tela = "Painel", ref, parar, pararAdm, admin = false, autorizados = [];
 const abertas = new Set();
 
 const todos = () => dados.disciplinas.flatMap(d => d.topicos.map(t => [d, t]));
@@ -111,7 +121,7 @@ const excluir = (lista, item) => {
 function salvar() {
   render();
   $("aviso").textContent = "Salvando…";
-  ref.set(dados).then(() => $("aviso").textContent = "Salvo").catch(e => $("aviso").textContent = "Não foi salvo: " + e.message);
+  ref.set(conta).then(() => $("aviso").textContent = "Salvo").catch(e => $("aviso").textContent = "Não foi salvo: " + e.message);
 }
 function agendar(t, marcado) {
   t.e = marcado;
@@ -172,7 +182,18 @@ const views = {
       return caixa;
     });
     const nova = el("input", { placeholder: "Nova disciplina" });
-    return [nome, el("p", {}, botao("Importar edital PMAL 2026", importar)), ...lista, nova,
+    const outro = el("input", { placeholder: "Nome do novo edital" });
+    const criar = cartao(texto("strong", "Novo edital"), outro, botao("Criar edital", () => {
+      if (!outro.value.trim()) return;
+      const e = novoEdital(outro.value.trim()); conta.editais.push(e); abrir(e.id); salvar();
+    }));
+    const apagar = botao("Excluir este edital", () => {
+      apagar.textContent = `Confirmar: apagar "${dados.edital || "sem nome"}" e todo o progresso`;
+      apagar.onclick = () => { conta.editais.splice(conta.editais.indexOf(dados), 1); abrir(); salvar(); };
+    }, "x");
+    const pmal = !dados.disciplinas.length || /pmal/i.test(dados.edital)
+      ? el("p", {}, botao("Importar edital PMAL 2026", importar)) : "";
+    return [criar, nome, pmal, conta.editais.length > 1 ? apagar : "", ...lista, nova,
       botao("Adicionar disciplina", () => { if (nova.value.trim()) { dados.disciplinas.push({ id: id(), nome: nova.value.trim(), topicos: [] }); salvar(); } })];
   },
   Planejamento() {
@@ -250,6 +271,8 @@ const views = {
 };
 function ir(nome) { tela = nome; render(); scrollTo(0, 0); }
 function render() {
+  $("troca").replaceChildren(...conta.editais.map(e => el("option", { value: e.id, textContent: e.edital || "Edital sem nome" })));
+  $("troca").value = dados.id;
   $("menu").replaceChildren(...(admin ? [...TELAS, "Administração"] : TELAS).map(n => botao(n, () => ir(n), n === tela ? "ativo" : "")));
   $("tela").replaceChildren(tela === "Painel" ? "" : texto("h2", tela), ...(views[tela] ? views[tela]() : [cartao("Em breve, nas próximas etapas.")]));
 }
@@ -261,13 +284,14 @@ if (typeof firebaseConfig === "undefined") {
   const auth = firebase.auth(), db = firebase.firestore();
   $("entrar").onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider().setCustomParameters({ prompt: "select_account" })).catch(e => $("erro").textContent = "Não foi possível entrar: " + e.message);
   $("sair").onclick = () => auth.signOut();
+  $("troca").onchange = () => { abrir($("troca").value); salvar(); };
   auth.onAuthStateChanged(user => {
     if (parar) parar();
     if (pararAdm) pararAdm();
     admin = false; autorizados = []; tela = "Painel";
     $("login").hidden = !!user; if (user) $("erro").textContent = ""; $("sair").hidden = !user; $("app").hidden = true;
     $("aviso").textContent = user ? "Carregando…" : "Entre para ver seus estudos.";
-    dados = vazio();
+    zerar(); $("troca").hidden = true;
     if (!user) return;
     ref = db.collection("usuarios").doc(user.uid);
     // as regras só deixam o administrador ler esta lista
@@ -279,9 +303,19 @@ if (typeof firebaseConfig === "undefined") {
     parar = ref.onSnapshot({ includeMetadataChanges: true }, s => {
       if (s.metadata.fromCache && $("app").hidden) return;
       if (s.metadata.hasPendingWrites) return;
-      if (s.exists) dados = { ...vazio(), ...s.data() };
-      // tópicos marcados na versão anterior entram na agenda de revisões
-      dados.disciplinas.forEach(d => d.topicos.forEach(t => { if (t.e && t.n === undefined) agendar(t, true); }));
+      if (s.exists) {
+        const x = s.data();
+        // quem vem da versão anterior tem um único edital solto no documento
+        conta = x.editais ? x : { editais: [{ ...novoEdital("", "principal"), ...x }], atual: "principal" };
+        if (conta.atual !== dados.id || !conta.editais.includes(dados)) {
+          const mesmo = conta.atual === dados.id, f = [filtro, escolhida, topicoEscolhido, virado];
+          abrir(conta.atual);
+          if (mesmo) [filtro, escolhida, topicoEscolhido, virado] = f;
+        }
+      }
+      // tópicos já marcados como estudados entram na agenda de revisões
+      conta.editais.forEach(e => e.disciplinas.forEach(d => d.topicos.forEach(t => { if (t.e && t.n === undefined) agendar(t, true); })));
+      $("troca").hidden = false;
       $("app").hidden = false;
       $("aviso").textContent = s.metadata.fromCache ? "Sem conexão" : "Salvo";
       // não redesenha enquanto a pessoa digita
