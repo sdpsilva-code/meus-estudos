@@ -94,7 +94,7 @@ const TELAS = ["Painel","Edital","Planejamento","Revisões","Flashcards","Quest�
 const SEMANA = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
 const vazio = () => ({ edital: "", disciplinas: [], semana: {}, cartoes: [] });
 let filtro = "", virado = false, escolhida = "", topicoEscolhido = "";
-let dados = vazio(), tela = "Painel", ref, parar;
+let dados = vazio(), tela = "Painel", ref, parar, pararAdm, admin = false, autorizados = [];
 const abertas = new Set();
 
 const todos = () => dados.disciplinas.flatMap(d => d.topicos.map(t => [d, t]));
@@ -224,6 +224,23 @@ const views = {
     lista.ontoggle = () => lista.open ? abertas.add("cartoes") : abertas.delete("cartoes");
     return [opcoes(dados.disciplinas, "Todas as disciplinas", filtro, v => { filtro = v; virado = false; render(); }), treino, novo, lista];
   },
+  "Administração"() {
+    const col = firebase.firestore().collection("autorizados");
+    const falhou = e => $("aviso").textContent = "Não foi possível: " + e.message;
+    const campo = el("input", { type: "email", placeholder: "email@gmail.com" });
+    return [
+      cartao(texto("strong", "Autorizar novo usuário"), campo, botao("Autorizar", () => {
+        const email = campo.value.trim().toLowerCase();
+        if (!/^[^@\s\/]+@[^@\s\/]+\.[^@\s\/]+$/.test(email)) { $("aviso").textContent = "E-mail inválido."; return; }
+        campo.value = "";
+        col.doc(email).set({ desde: dia() }).catch(falhou);
+      })),
+      cartao(texto("strong", `Usuários autorizados (${autorizados.length})`), ...autorizados.map(email => {
+        const b = botao("Remover", () => { b.textContent = "Confirmar remoção"; b.onclick = () => col.doc(email).delete().catch(falhou); }, "x");
+        return el("div", { className: "linha topico" }, texto("span", email), b);
+      }))
+    ];
+  },
   "Revisões"() {
     const l = pendentes(), hoje = l.filter(([, t]) => t.prox <= dia()), depois = l.filter(([, t]) => t.prox > dia());
     return [texto("p", "Ao marcar um tópico como Estudado, as revisões são agendadas para 1, 7 e 30 dias depois (contando atrasos).", "mudo"),
@@ -233,7 +250,7 @@ const views = {
 };
 function ir(nome) { tela = nome; render(); scrollTo(0, 0); }
 function render() {
-  $("menu").replaceChildren(...TELAS.map(n => botao(n, () => ir(n), n === tela ? "ativo" : "")));
+  $("menu").replaceChildren(...(admin ? [...TELAS, "Administração"] : TELAS).map(n => botao(n, () => ir(n), n === tela ? "ativo" : "")));
   $("tela").replaceChildren(tela === "Painel" ? "" : texto("h2", tela), ...(views[tela] ? views[tela]() : [cartao("Em breve, nas próximas etapas.")]));
 }
 
@@ -246,11 +263,19 @@ if (typeof firebaseConfig === "undefined") {
   $("sair").onclick = () => auth.signOut();
   auth.onAuthStateChanged(user => {
     if (parar) parar();
+    if (pararAdm) pararAdm();
+    admin = false; autorizados = []; tela = "Painel";
     $("login").hidden = !!user; if (user) $("erro").textContent = ""; $("sair").hidden = !user; $("app").hidden = true;
     $("aviso").textContent = user ? "Carregando…" : "Entre para ver seus estudos.";
     dados = vazio();
     if (!user) return;
     ref = db.collection("usuarios").doc(user.uid);
+    // as regras só deixam o administrador ler esta lista
+    pararAdm = db.collection("autorizados").onSnapshot(s => {
+      if (s.metadata.fromCache) return;
+      admin = true; autorizados = s.docs.map(d => d.id);
+      if (!$("app").hidden && (tela === "Administração" || $("menu").children.length === TELAS.length)) render();
+    }, () => {});
     parar = ref.onSnapshot({ includeMetadataChanges: true }, s => {
       if (s.metadata.fromCache && $("app").hidden) return;
       if (s.metadata.hasPendingWrites) return;
