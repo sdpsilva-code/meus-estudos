@@ -5,10 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google" content="notranslate">
 <title>Meus estudos</title>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Saira+Condensed:wght@800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light;--bg:#eef1f6;--card:#fff;--ink:#17233d;--mute:#5a6478;--line:#d3d9e4;--blue:#2546c4;--mark:#ffe45c}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121826;--card:#1b2334;--ink:#e8ecf5;--mute:#a3adc2;--line:#313c55;--blue:#93a9ff;--mark:#6b5d10}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Atkinson Hyperlegible',system-ui,sans-serif}
 button,input,textarea,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
@@ -33,16 +31,40 @@ summary{cursor:pointer;font-weight:700}
 .x{border:0;background:none;color:var(--mute);font-weight:400}
 small,.mudo{color:var(--mute)}
 @media(max-width:700px){.corpo{display:block}nav{display:flex;width:auto;min-height:0;overflow-x:auto;border:0;border-bottom:1px solid var(--line)}}
+
+:root{color-scheme:dark;--bg:#08090a;--card:#121417ee;--ink:#f4f2ee;--mute:#a7a8ab;--line:#2b2e33;--blue:#f6c10e;--mark:#f6c10e;--veu:#08090ad9}
+:root[data-tema=claro]{color-scheme:light;--bg:#f1f0ec;--card:#fffffff2;--ink:#15171a;--mute:#5a5d63;--line:#d4d2cb;--blue:#7a5c00;--mark:#f6c10e;--veu:#f1f0ece6}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(var(--veu),var(--veu)),url("fundo.jpg") center/cover,var(--bg)}
+header{border-top:3px solid var(--mark)}
+header strong,h2,.titulo,.numero{font-family:'Saira Condensed',sans-serif;text-transform:uppercase;letter-spacing:.03em}
+header strong{font-size:1.5rem;margin-right:auto}
+h2{font-size:2rem;margin:8px 0;border-left:5px solid var(--mark);padding-left:10px;line-height:1.1}
+nav button{text-transform:uppercase;letter-spacing:.08em;font-size:.82rem;padding:12px;background:none}
+nav button.ativo{background:var(--mark);color:#111}
+button,.cartao,details,input,textarea,select{border-radius:3px}
+.titulo{font-size:clamp(2rem,6vw,3.2rem);line-height:1;margin:20px 0}
+.titulo b{display:block;color:var(--blue)}
+.grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.numero{font-size:2.6rem;color:var(--blue);line-height:1.2}
 </style>
 </head>
 <body>
-<header><strong>Meus estudos</strong><small id="aviso" role="status">Carregando…</small><button id="entrar" hidden>Entrar com Google</button><button id="sair" hidden>Sair</button></header>
+<header><strong>Meus estudos</strong><small id="aviso" role="status">Carregando…</small><button id="tema" type="button"></button><button id="entrar" hidden>Entrar com Google</button><button id="sair" hidden>Sair</button></header>
 <div class="corpo" id="app" hidden><nav id="menu"></nav><main id="tela"></main></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
 <script>
+const tema = t => {
+  document.documentElement.dataset.tema = t;
+  document.getElementById("tema").textContent = t === "claro" ? "Modo escuro" : "Modo claro";
+  try { localStorage.setItem("tema", t); } catch (e) {}
+};
+let salvo = "escuro";
+try { salvo = localStorage.getItem("tema") || salvo; } catch (e) {}
+tema(salvo);
+document.getElementById("tema").onclick = () => tema(document.documentElement.dataset.tema === "claro" ? "escuro" : "claro");
 const PMAL = {
 "Língua Portuguesa":"Compreensão e interpretação de textos|Tipos e gêneros textuais|Ortografia oficial|Coesão: referenciação, substituição, repetição e conectores|Coesão: tempos e modos verbais|Classes de palavras|Coordenação|Subordinação|Pontuação|Concordância verbal e nominal|Regência verbal e nominal|Crase|Colocação dos pronomes átonos|Significação das palavras|Substituição de palavras ou trechos|Reorganização de orações e períodos|Reescrita em diferentes gêneros e níveis de formalidade",
 "Matemática":"Álgebra linear: conjuntos numéricos (inteiros, fracionários e decimais)|Proporções e divisão proporcional|Regras de três simples e composta|Porcentagem|Juros simples e compostos; capitalização e descontos|Taxas de juros: nominal, efetiva, equivalentes, proporcionais, real e aparente",
@@ -109,12 +131,17 @@ function importar() {
 }
 const views = {
   Painel() {
-    const t = dados.disciplinas.flatMap(d => d.topicos), hoje = pendentes().filter(([, x]) => x.prox <= dia());
+    const t = dados.disciplinas.flatMap(d => d.topicos), rev = pendentes().filter(([, x]) => x.prox <= dia()).length;
+    const cards = dados.cartoes.filter(c => c.prox <= dia()).length;
+    const bloco = (rotulo, valor, destino, extra = "") => cartao(texto("small", rotulo), texto("div", valor, "numero"), extra, botao("Abrir " + destino, () => ir(destino), "x"));
     return [
-      cartao(texto("strong", `Andamento geral: ${pct(t)}%`), barra(pct(t)), texto("small", `${t.filter(x => x.e).length} de ${t.length} tópicos estudados`)),
+      el("div", { className: "titulo" }, dados.edital || "Seu edital", texto("b", "Rumo à aprovação.")),
+      el("div", { className: "grade" },
+        bloco("Edital concluído", pct(t) + "%", "Edital", barra(pct(t))),
+        bloco("Revisões para hoje", rev, "Revisões"),
+        bloco("Flashcards para hoje", cards, "Flashcards")),
       cartao(texto("strong", "Plano de hoje"), texto("div", dados.semana[new Date().getDay()] || "Nada planejado. Preencha em Planejamento.")),
-      cartao(texto("strong", `Flashcards para hoje: ${dados.cartoes.filter(c => c.prox <= dia()).length}`), botao("Treinar", () => ir("Flashcards"), "x")),
-      cartao(texto("strong", `Revisões para hoje: ${hoje.length}`), botao("Ver revisões", () => ir("Revisões"), "x"))
+      cartao(texto("strong", "Andamento por disciplina"), ...dados.disciplinas.map(d => el("div", { className: "topico" }, texto("small", `${d.nome} · ${pct(d.topicos)}%`), barra(pct(d.topicos)))))
     ];
   },
   Edital() {
@@ -201,7 +228,7 @@ const views = {
 function ir(nome) { tela = nome; render(); scrollTo(0, 0); }
 function render() {
   $("menu").replaceChildren(...TELAS.map(n => botao(n, () => ir(n), n === tela ? "ativo" : "")));
-  $("tela").replaceChildren(texto("h2", tela), ...(views[tela] ? views[tela]() : [cartao("Em breve, nas próximas etapas.")]));
+  $("tela").replaceChildren(tela === "Painel" ? "" : texto("h2", tela), ...(views[tela] ? views[tela]() : [cartao("Em breve, nas próximas etapas.")]));
 }
 
 if (typeof firebaseConfig === "undefined") {
