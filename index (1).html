@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<title>Meus estudos</title>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef1f6;--card:#fff;--ink:#17233d;--mute:#5a6478;--line:#d3d9e4;--blue:#2546c4;--mark:#ffe45c}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121826;--card:#1b2334;--ink:#e8ecf5;--mute:#a3adc2;--line:#313c55;--blue:#93a9ff;--mark:#6b5d10}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Atkinson Hyperlegible',system-ui,sans-serif}
+button,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+button{cursor:pointer;color:var(--blue);font-weight:700}
+input,textarea{width:100%}
+[hidden]{display:none!important}
+header{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px}
+.corpo{display:flex}
+nav{width:210px;flex:none;background:var(--card);border-right:1px solid var(--line);min-height:calc(100vh - 62px);padding:12px 8px}
+nav button{display:block;width:100%;text-align:left;border:0;color:var(--ink);font-weight:400;white-space:nowrap}
+nav button.ativo{background:var(--bg);color:var(--blue);font-weight:700}
+main{flex:1;min-width:0;max-width:820px;margin:0 auto;padding:16px 16px 60px}
+.cartao,details{background:var(--card);border:1px solid var(--line);border-radius:8px;margin:10px 0;padding:12px}
+summary{cursor:pointer;font-weight:700}
+.linha{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.topico{border-top:1px solid var(--line);padding:10px 0}
+.marcas{display:flex;gap:14px;flex-wrap:wrap;color:var(--mute)}
+.marcas input{width:auto}
+.barra{height:12px;background:var(--line);border-radius:3px;overflow:hidden;margin:6px 0}
+.barra i{display:block;height:100%;background:var(--mark)}
+.x{border:0;background:none;color:var(--mute);font-weight:400}
+small,.mudo{color:var(--mute)}
+@media(max-width:700px){.corpo{display:block}nav{display:flex;width:auto;min-height:0;overflow-x:auto;border:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header><strong>Meus estudos</strong><small id="aviso" role="status">Carregando…</small><button id="entrar" hidden>Entrar com Google</button><button id="sair" hidden>Sair</button></header>
+<div class="corpo" id="app" hidden><nav id="menu"></nav><main id="tela"></main></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+const PMAL = {
+"Língua Portuguesa":"Compreensão e interpretação de textos|Tipos e gêneros textuais|Ortografia oficial|Coesão: referenciação, substituição, repetição e conectores|Coesão: tempos e modos verbais|Classes de palavras|Coordenação|Subordinação|Pontuação|Concordância verbal e nominal|Regência verbal e nominal|Crase|Colocação dos pronomes átonos|Significação das palavras|Substituição de palavras ou trechos|Reorganização de orações e períodos|Reescrita em diferentes gêneros e níveis de formalidade",
+"Matemática":"Álgebra linear: conjuntos numéricos (inteiros, fracionários e decimais)|Proporções e divisão proporcional|Regras de três simples e composta|Porcentagem|Juros simples e compostos; capitalização e descontos|Taxas de juros: nominal, efetiva, equivalentes, proporcionais, real e aparente",
+"Noções de Informática":"Sistema operacional Windows|Microsoft Office: textos, planilhas e apresentações|Internet e intranet: conceitos, ferramentas e procedimentos|Navegadores (Edge, Firefox, Chrome)|Correio eletrônico (Outlook)|Busca e pesquisa na Internet|Grupos de discussão|Redes sociais|Computação na nuvem|Organização de informações, arquivos, pastas e programas|Procedimentos de segurança|Malware, vírus, worms e pragas virtuais|Antivírus, firewall, anti-spyware|Backup|Armazenamento na nuvem",
+"Conhecimentos de Alagoas":"Formação histórica: colonização, açúcar, emancipação (1817) e Província (1821)|Quilombo dos Palmares: formação, resistência e Zumbi|Geografia: Litoral, Zona da Mata, Agreste, Sertão e Rio São Francisco|Organização político-administrativa: Maceió, municípios e Poderes|Economia: cana, turismo e serviços|Cultura e patrimônio",
+"Atualidades (discursiva)":"Tópicos atuais: segurança, política, economia, sociedade, educação, saúde, tecnologia, meio ambiente etc.",
+"Legislação do Policial Militar":"Lei Estadual 5.346/1992 (Estatuto PMAL)|Decreto Estadual 37.042/1996 (Regulamento Disciplinar)|Código Penal, Parte Geral: Títulos I a III|Lei 7.716/1989 (preconceito de raça ou cor)|Leis 8.072/1990 e 8.930/1994 (hediondos)|Lei 12.850/2013 (crime organizado)|Lei 9.455/1997 (tortura)|Lei 9.605/1998 (crimes ambientais)|Lei 10.826/2003 (Desarmamento)|Lei 11.343/2006 (Drogas)|Lei 11.340/2006 (Maria da Penha)|Lei 9.503/1997 (Trânsito)|Lei 8.069/1990 (ECA)|Lei 13.869/2019 (abuso de autoridade)|Lei 7.960/1989 (prisão temporária)|Lei 9.099/1995 (juizados especiais)|Lei 10.259/2001 (juizados federais)|Lei 14.751/2023 (Lei Orgânica das PMs)",
+"Direito Administrativo":"Princípios|Regime jurídico administrativo|Poderes da administração|Serviço público|Atos administrativos|Contratos administrativos e licitação|Bens públicos|Administração direta e indireta|Controle da administração|Responsabilidade do Estado",
+"Direito Constitucional":"Direitos e garantias fundamentais|Estrutura e organização do Estado|Defesa do Estado e das instituições democráticas",
+"Direito Processual Penal":"Inquérito policial|Ação penal",
+"Direito Penal Militar":"Aplicação da lei penal militar|Crime|Imputabilidade penal|Concurso de agentes|Penas principais|Penas acessórias|Aplicação da pena|Efeitos da condenação|Medidas de segurança|Ação penal|Extinção da punibilidade|Crimes militares em tempo de paz|Crimes propriamente militares|Crimes impropriamente militares|Crimes militares por extensão",
+"Direito Processual Penal Militar":"Processo penal militar e sua aplicação|Polícia judiciária militar|Inquérito policial militar|Ação penal militar|Prisão em flagrante|Prisão preventiva|Menagem|Liberdade provisória e medidas de segurança|Processos especiais: deserção e insubmissão|Conselhos Permanente e Especial de Justiça",
+"Direitos Humanos":"Conceito|Evolução|Abrangência|Sistema de proteção|Convenção Americana (Pacto de São José, Decreto 678/1992)"
+};
+const $ = i => document.getElementById(i);
+const el = (tag, props = {}, ...f) => { const n = Object.assign(document.createElement(tag), props); n.append(...f); return n; };
+const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const dia = (soma = 0) => { const d = new Date(); d.setDate(d.getDate() + soma); return d.toLocaleDateString("sv"); };
+const br = s => s.split("-").reverse().join("/");
+const TELAS = ["Painel","Edital","Planejamento","Revisões","Flashcards","Questões","Material"];
+const SEMANA = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+const vazio = () => ({ edital: "", disciplinas: [], semana: {} });
+let dados = vazio(), tela = "Painel", ref, parar;
+const abertas = new Set();
+
+const todos = () => dados.disciplinas.flatMap(d => d.topicos.map(t => [d, t]));
+const pendentes = () => todos().filter(([, t]) => t.e && t.prox).sort((a, b) => a[1].prox.localeCompare(b[1].prox));
+const pct = l => l.length ? Math.round(100 * l.reduce((s, t) => s + !!t.e + !!t.r + !!t.q, 0) / (l.length * 3)) : 0;
+const barra = p => { const i = el("i"); i.style.width = p + "%"; return el("div", { className: "barra" }, i); };
+const cartao = (...f) => el("div", { className: "cartao" }, ...f);
+const texto = (tag, t, c = "") => el(tag, { textContent: t, className: c });
+const botao = (t, fn, c = "") => el("button", { type: "button", textContent: t, className: c, onclick: fn });
+const excluir = (lista, item) => {
+  const b = botao("Excluir", () => { b.textContent = "Confirmar exclusão"; b.onclick = () => { lista.splice(lista.indexOf(item), 1); salvar(); }; }, "x");
+  return b;
+};
+function salvar() {
+  render();
+  $("aviso").textContent = "Salvando…";
+  ref.set(dados).then(() => $("aviso").textContent = "Salvo").catch(e => $("aviso").textContent = "Não foi salvo: " + e.message);
+}
+function agendar(t, marcado) {
+  t.e = marcado;
+  if (marcado) { t.n = 0; t.prox = dia(1); } else { delete t.prox; delete t.n; }
+}
+function itemRevisao([d, t]) {
+  const info = el("div", {}, texto("div", t.nome), texto("small", `${d.nome} · ${br(t.prox)}`));
+  const acao = t.prox <= dia() ? botao("Revisei", () => {
+    t.r = true; t.n = (t.n || 0) + 1;
+    if (t.n >= 3) delete t.prox; else t.prox = dia([1, 6, 23][t.n]);
+    salvar();
+  }) : "";
+  return el("div", { className: "linha topico" }, info, acao);
+}
+function importar() {
+  dados.edital = dados.edital || "PMAL 2026 - Soldado";
+  for (const [nome, lista] of Object.entries(PMAL)) {
+    let d = dados.disciplinas.find(x => x.nome.toLowerCase() === nome.toLowerCase());
+    if (!d) dados.disciplinas.push(d = { id: id(), nome, topicos: [] });
+    for (const n of lista.split("|")) if (!d.topicos.some(t => t.nome === n)) d.topicos.push({ id: id(), nome: n });
+  }
+  salvar();
+}
+const views = {
+  Painel() {
+    const t = dados.disciplinas.flatMap(d => d.topicos), hoje = pendentes().filter(([, x]) => x.prox <= dia());
+    return [
+      cartao(texto("strong", `Andamento geral: ${pct(t)}%`), barra(pct(t)), texto("small", `${t.filter(x => x.e).length} de ${t.length} tópicos estudados`)),
+      cartao(texto("strong", "Plano de hoje"), texto("div", dados.semana[new Date().getDay()] || "Nada planejado. Preencha em Planejamento.")),
+      cartao(texto("strong", `Revisões para hoje: ${hoje.length}`), botao("Ver revisões", () => ir("Revisões"), "x"))
+    ];
+  },
+  Edital() {
+    const nome = el("input", { value: dados.edital, placeholder: "Nome do edital ou cargo", onchange: () => { dados.edital = nome.value; salvar(); } });
+    const lista = dados.disciplinas.map(d => {
+      const caixa = el("details", { open: abertas.has(d.id) }, texto("summary", `${d.nome} (${pct(d.topicos)}%)`), barra(pct(d.topicos)));
+      caixa.ontoggle = () => caixa.open ? abertas.add(d.id) : abertas.delete(d.id);
+      d.topicos.forEach(t => {
+        const marcas = el("div", { className: "marcas" });
+        for (const [k, rotulo] of [["e","Estudado"],["r","Revisado"],["q","Questões"]]) {
+          const c = el("input", { type: "checkbox", checked: !!t[k] });
+          c.onchange = () => { k === "e" ? agendar(t, c.checked) : t[k] = c.checked; salvar(); };
+          marcas.append(el("label", {}, c, " " + rotulo));
+        }
+        caixa.append(el("div", { className: "topico" }, texto("div", t.nome), el("div", { className: "linha" }, marcas, excluir(d.topicos, t))));
+      });
+      const area = el("textarea", { placeholder: "Novos tópicos, um por linha" });
+      caixa.append(area, el("div", { className: "linha" }, botao("Adicionar tópicos", () => {
+        const novos = area.value.split("\n").map(s => s.trim()).filter(Boolean);
+        if (novos.length) { d.topicos.push(...novos.map(n => ({ id: id(), nome: n }))); salvar(); }
+      }), excluir(dados.disciplinas, d)));
+      return caixa;
+    });
+    const nova = el("input", { placeholder: "Nova disciplina" });
+    return [nome, el("p", {}, botao("Importar edital PMAL 2026", importar)), ...lista, nova,
+      botao("Adicionar disciplina", () => { if (nova.value.trim()) { dados.disciplinas.push({ id: id(), nome: nova.value.trim(), topicos: [] }); salvar(); } })];
+  },
+  Planejamento() {
+    return [texto("p", "Escreva o que estudar em cada dia. O de hoje aparece no Painel.", "mudo"),
+      ...SEMANA.map((s, i) => {
+        const c = el("input", { value: dados.semana[i] || "", placeholder: "Ex.: Português e Matemática, 2h", onchange: () => { dados.semana[i] = c.value; salvar(); } });
+        return cartao(el("label", {}, s, c));
+      })];
+  },
+  "Revisões"() {
+    const l = pendentes(), hoje = l.filter(([, t]) => t.prox <= dia()), depois = l.filter(([, t]) => t.prox > dia());
+    return [texto("p", "Ao marcar um tópico como Estudado, as revisões são agendadas para 1, 7 e 30 dias depois (contando atrasos).", "mudo"),
+      cartao(texto("strong", `Para hoje (${hoje.length})`), ...hoje.map(itemRevisao)),
+      cartao(texto("strong", "Próximas"), ...depois.slice(0, 20).map(itemRevisao))];
+  }
+};
+function ir(nome) { tela = nome; render(); scrollTo(0, 0); }
+function render() {
+  $("menu").replaceChildren(...TELAS.map(n => botao(n, () => ir(n), n === tela ? "ativo" : "")));
+  $("tela").replaceChildren(texto("h2", tela), ...(views[tela] ? views[tela]() : [cartao("Em breve, nas próximas etapas.")]));
+}
+
+if (typeof firebaseConfig === "undefined") {
+  $("aviso").textContent = "Falta o arquivo config.js no repositório.";
+} else {
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth(), db = firebase.firestore();
+  $("entrar").onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e => $("aviso").textContent = e.message);
+  $("sair").onclick = () => auth.signOut();
+  auth.onAuthStateChanged(user => {
+    if (parar) parar();
+    $("entrar").hidden = !!user; $("sair").hidden = !user; $("app").hidden = true;
+    $("aviso").textContent = user ? "Carregando…" : "Entre para ver seus estudos.";
+    dados = vazio();
+    if (!user) return;
+    ref = db.collection("usuarios").doc(user.uid);
+    parar = ref.onSnapshot({ includeMetadataChanges: true }, s => {
+      if (s.metadata.fromCache && $("app").hidden) return;
+      if (s.metadata.hasPendingWrites) return;
+      if (s.exists) dados = { ...vazio(), ...s.data() };
+      // tópicos marcados na versão anterior entram na agenda de revisões
+      dados.disciplinas.forEach(d => d.topicos.forEach(t => { if (t.e && t.n === undefined) agendar(t, true); }));
+      $("app").hidden = false;
+      $("aviso").textContent = s.metadata.fromCache ? "Sem conexão" : "Salvo";
+      // não redesenha enquanto a pessoa digita
+      if (!/TEXTAREA|INPUT/.test(document.activeElement.tagName) || document.activeElement.type === "checkbox") render();
+    }, e => $("aviso").textContent = "Erro ao carregar: " + e.message);
+  });
+}
+</script>
+</body>
+</html>
