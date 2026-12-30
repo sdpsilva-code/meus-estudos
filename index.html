@@ -55,6 +55,8 @@ header{flex-wrap:wrap}
 #troca{width:auto;max-width:240px}
 .logo{width:40px;height:40px;border-radius:50%;background:#fff}
 .logo.grande{width:120px;height:120px}
+a{color:var(--blue);font-weight:700;overflow-wrap:anywhere}
+.nota{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -100,7 +102,8 @@ const dia = (soma = 0) => { const d = new Date(); d.setDate(d.getDate() + soma);
 const br = s => s.split("-").reverse().join("/");
 const TELAS = ["Painel","Edital","Planejamento","Revisões","Flashcards","Questões","Material"];
 const SEMANA = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
-const vazio = () => ({ edital: "", disciplinas: [], semana: {}, cartoes: [] });
+const vazio = () => ({ edital: "", disciplinas: [], semana: {}, cartoes: [], materiais: [] });
+let matFiltro = "";
 let filtro = "", virado = false, escolhida = "", topicoEscolhido = "";
 const novoEdital = (nome = "", i = id()) => ({ ...vazio(), id: i, edital: nome });
 let conta, dados;
@@ -267,6 +270,35 @@ const views = {
         return el("div", { className: "linha topico" }, texto("span", email), b);
       }))
     ];
+  },
+  Material() {
+    const lista = dados.materiais || (dados.materiais = []);
+    const nomes = dados.disciplinas.map(d => [d.id, d.nome]);
+    const escolha = (vazia, valor) => {
+      const c = el("select", {}, ...[["", vazia], ...nomes].map(([v, n]) => el("option", { value: v, textContent: n })));
+      c.value = nomes.some(([v]) => v === valor) ? valor : "";
+      return c;
+    };
+    const filtrar = escolha("Todas as disciplinas", matFiltro);
+    filtrar.onchange = () => { matFiltro = filtrar.value; render(); };
+    const disc = escolha("Geral (sem disciplina)", filtrar.value);
+    const titulo = el("input", { placeholder: "Título (ex.: Aula 01 - Crase)" });
+    const link = el("input", { type: "url", placeholder: "Link do Drive, vídeo ou site (opcional)" });
+    const nota = el("textarea", { placeholder: "Anotações (opcional)", rows: 5 });
+    const novo = cartao(texto("strong", "Novo material"), disc, titulo, link, nota, botao("Adicionar material", () => {
+      let url = link.value.trim();
+      if (url && !/^https?:\/\//i.test(url)) url = "https://" + url;
+      if (!titulo.value.trim() || (!url && !nota.value.trim())) { $("aviso").textContent = "Preencha o título e um link ou anotação."; return; }
+      lista.push({ id: id(), d: disc.value, titulo: titulo.value.trim(), url, nota: nota.value.trim() });
+      salvar();
+    }));
+    const itens = lista.filter(m => !filtrar.value || m.d === filtrar.value).map(m => cartao(
+      texto("strong", m.titulo),
+      texto("div", nomes.find(([v]) => v === m.d)?.[1] || "Geral", "mudo"),
+      m.url ? el("div", {}, el("a", { href: m.url, target: "_blank", rel: "noopener", textContent: "Abrir link" })) : "",
+      m.nota ? texto("p", m.nota, "nota") : "",
+      excluir(lista, m)));
+    return [filtrar, novo, ...(itens.length ? itens : [cartao("Nenhum material ainda.")])];
   },
   "Revisões"() {
     const l = pendentes(), hoje = l.filter(([, t]) => t.prox <= dia()), depois = l.filter(([, t]) => t.prox > dia());
