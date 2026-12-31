@@ -1,27 +1,27 @@
 // Importa o PDF gerado pelo Qconcursos (questões de Certo/Errado)
 function qLerTexto(texto) {
-  const linhas = texto.split("\n").map(l => l.replace(/\s+/g, " ").trim())
-    .filter(l => l && !/^\d{2}\/\d{2}\/\d{4},|^https?:\/\/|^www\.qconcursos/i.test(l));
+  const linhas = texto.split("\n").map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
   const corpo = [], metas = {}, gab = {};
   let meta = null, respostas = false;
+  // o rótulo pode ser "Prova:" ou "Provas:"; o bloco termina no rodapé, na próxima questão ou no gabarito
+  const fechar = () => {
+    if (!meta) return;
+    const [assunto, prova = ""] = meta.t.split(/Provas?:/);
+    const i = assunto.indexOf(">");
+    metas[meta.n] = { codigo: meta.codigo, m: assunto.slice(0, i).trim(), a: assunto.slice(i + 1).trim(), prova: prova.replace(/(\.\.\.|…)\s*$/, "").trim() };
+    meta = null;
+  };
   for (const l of linhas) {
+    if (/^\d{2}\/\d{2}\/\d{4},|^https?:\/\/|^www\.qconcursos/i.test(l)) { fechar(); continue; }
     const inicio = l.match(/^(\d+) ?(Q\d+)\b ?(.*)$/);
-    if (inicio) { meta = { n: +inicio[1], codigo: inicio[2], t: inicio[3] }; continue; }
-    if (meta) {
-      meta.t += " " + l;
-      if (/Provas:/.test(meta.t) && /(\.\.\.|…)$/.test(l)) {
-        const [assunto, prova] = meta.t.split("Provas:");
-        const partes = prova.replace(/(\.\.\.|…)$/, "").split(" - ");
-        const i = assunto.indexOf(">");
-        metas[meta.n] = { codigo: meta.codigo, m: assunto.slice(0, i).trim(), a: assunto.slice(i + 1).trim(), cargo: partes.slice(3).join(" - ").trim() };
-        meta = null;
-      }
-      continue;
-    }
-    if (l === "Respostas") { respostas = true; continue; }
-    if (respostas && /^(\d+: ?[A-E] ?)+$|^\d+: ?[A-E]/.test(l)) { for (const r of l.matchAll(/(\d+): ?([A-E])/g)) gab[r[1]] = r[2]; continue; }
+    if (inicio) { fechar(); meta = { n: +inicio[1], codigo: inicio[2], t: inicio[3] }; continue; }
+    if (l === "Respostas") { fechar(); respostas = true; continue; }
+    if (/^Ano: \d{4} /.test(l)) fechar();
+    if (meta) { meta.t += " " + l; continue; }
+    if (respostas && /^\d+: ?[A-E]/.test(l)) { for (const r of l.matchAll(/(\d+): ?([A-E])/g)) gab[r[1]] = r[2]; continue; }
     corpo.push(l);
   }
+  fechar();
   const blocos = [];
   for (const l of corpo) {
     const cab = l.match(/^Ano: (\d{4}) Banca: (.+?) Órgão: (.+)$/);
@@ -36,11 +36,12 @@ function qLerTexto(texto) {
     if (fim < 0 || !/^[CE]$/.test(g)) return null;
     const ls = b.linhas.slice(0, fim);
     const cmd = Math.max(0, ls.findIndex(l => /julgue o|^Tendo o texto|^Considerando os sentidos/i.test(l)));
-    const antes = juntar(ls.slice(0, cmd)), enun = juntar(ls.slice(cmd));
+    const antes = juntar(ls.slice(0, cmd)), enun = juntar(ls.slice(antes.length > 200 ? cmd : 0));
     if (antes.length > 200) { base = antes; orgaoBase = b.orgao; }
     const usaBase = antes.length > 200 || (b.orgao === orgaoBase && /julgue.*texto|texto.*julgue|dos textos/i.test(juntar(ls.slice(cmd, cmd + 3))));
     const x = metas[n] || {};
-    return { id: x.codigo || id(), m: x.m || "", a: x.a || "", cargo: x.cargo || "", codigo: x.codigo || "", banca: b.banca, ano: b.ano, orgao: b.orgao,
+    const cargo = x.prova?.split(b.orgao + " - ")[1] || "";
+    return { id: x.codigo || id(), m: x.m || "", a: x.a || "", cargo, codigo: x.codigo || "", banca: b.banca, ano: b.ano, orgao: b.orgao,
       base: usaBase ? base : "", enun, alts: [], gab: g === "C" ? 0 : 1, exp: "" };
   }).filter(Boolean);
 }
@@ -63,7 +64,7 @@ function qImportador() {
   const aviso = t => document.getElementById("aviso").textContent = t;
   arq.onchange = () => {
     aviso("Lendo PDF…");
-    qLerPdf(arq.files[0]).then(l => { qPrevia = l; aviso(l.length + " questões encontradas"); render(); })
+    qLerPdf(arq.files[0]).then(l => { qPrevia = l; aviso(l.length ? l.length + " questões encontradas" : "Nenhuma questão reconhecida neste PDF."); render(); if (!l.length) alert("Nenhuma questão de Certo/Errado com gabarito foi reconhecida neste PDF."); })
       .catch(e => aviso("Não consegui ler o PDF: " + e.message));
   };
   const materia = el("input", { placeholder: "Salvar na matéria (ex.: Língua Portuguesa)", value: qMateria });
