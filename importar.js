@@ -1,5 +1,6 @@
 // Importa o PDF gerado pelo Qconcursos (questões de Certo/Errado)
 function qLerTexto(texto) {
+  texto = texto.replace(/\u00a0/g, " ").replace(/Ano:\s*(\d{4})\s*Banca:\s*([\s\S]{1,80}?)\s*Órgão:\s*/g, "\nAno: $1 Banca: $2 Órgão: ").replace(/^\s*Certo\s*Errado\s*$/gm, "Certo\nErrado");
   const linhas = texto.split("\n").map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
   const corpo = [], metas = {}, gab = {};
   let meta = null, respostas = false;
@@ -22,6 +23,8 @@ function qLerTexto(texto) {
     corpo.push(l);
   }
   fechar();
+  const fimTexto = texto.split(/^\s*Respostas\s*$/m)[1] || "";
+  for (const r of fimTexto.matchAll(/(\d+)\s*:\s*([A-E])(?![a-zA-Z])/g)) gab[r[1]] = r[2];
   const blocos = [];
   for (const l of corpo) {
     const cab = l.match(/^Ano: (\d{4}) Banca: (.+?) Órgão: (.+)$/);
@@ -29,6 +32,7 @@ function qLerTexto(texto) {
     else blocos[blocos.length - 1]?.linhas.push(l);
   }
   const juntar = ls => ls.reduce((s, l, i) => s + (i ? (/[.:?]$/.test(ls[i - 1]) && ls[i - 1].length < 100 ? "\n" : " ") : "") + l, "");
+  qDiag = `questões localizadas: ${blocos.length}, gabaritos: ${Object.keys(gab).length}, linhas: ${linhas.length}`;
   let base = "", orgaoBase = "";
   return blocos.map((b, i) => {
     const fim = b.linhas.findIndex((l, j) => l === "Certo" && b.linhas[j + 1] === "Errado");
@@ -58,23 +62,25 @@ async function qLerPdf(arquivo) {
   return qLerTexto(texto);
 }
 
-let qPrevia = [], qMateria = "";
+let qPrevia = [], qMateria = "", qStatus = "", qDiag = "";
 function qImportador() {
   const arq = el("input", { type: "file", accept: "application/pdf" });
-  const aviso = t => document.getElementById("aviso").textContent = t;
+  const aviso = t => { qStatus = t; document.getElementById("aviso").textContent = t; };
   arq.onchange = () => {
-    aviso("Lendo PDF…");
-    qLerPdf(arq.files[0]).then(l => { qPrevia = l; aviso(l.length ? l.length + " questões encontradas" : "Nenhuma questão reconhecida neste PDF."); render(); if (!l.length) alert("Nenhuma questão de Certo/Errado com gabarito foi reconhecida neste PDF."); })
-      .catch(e => aviso("Não consegui ler o PDF: " + e.message));
+    const f = arq.files[0];
+    if (!f) return;
+    qPrevia = []; qDiag = ""; aviso(`Lendo ${f.name}…`); render();
+    qLerPdf(f).then(l => { qPrevia = l; aviso(l.length ? `${l.length} questões encontradas.` : `Nenhuma questão reconhecida (${qDiag}).`); render(); })
+      .catch(e => { aviso("Não consegui ler o PDF: " + e.message); render(); });
   };
   const materia = el("input", { placeholder: "Salvar na matéria (ex.: Língua Portuguesa)", value: qMateria });
   materia.oninput = () => qMateria = materia.value;
-  return cartao(texto("strong", "Importar PDF do Qconcursos"), arq,
+  return cartao(texto("strong", "Importar PDF do Qconcursos (versão 3)"), arq, qStatus ? texto("p", qStatus) : "",
     ...(qPrevia.length ? [texto("p", `${qPrevia.length} questões prontas. 1ª: ${qPrevia[0].codigo} · ${qPrevia[0].banca} · ${qPrevia[0].orgao} · gabarito ${qPrevia[0].gab ? "Errado" : "Certo"}`), materia,
       botao("Salvar no meu caderno", () => {
         const lote = firebase.firestore().batch();
         for (const { id: i, ...q } of qPrevia) lote.set(qBase.collection("questoes").doc(i), { ...q, m: qMateria.trim() || q.m });
-        lote.commit().catch(qFalha);
+        lote.commit().catch(e => { aviso("Não foi salvo: " + e.message); render(); });
         aviso("Questões salvas"); qPrevia = []; qAba = "Resolver"; render();
       })] : []));
 }
