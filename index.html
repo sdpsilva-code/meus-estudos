@@ -103,7 +103,7 @@ const br = s => s.split("-").reverse().join("/");
 const TELAS = ["Painel","Edital","Planejamento","Revisões","Flashcards","Questões","Material"];
 const SEMANA = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
 const vazio = () => ({ edital: "", disciplinas: [], semana: {}, cartoes: [], materiais: [] });
-let matFiltro = "";
+let matFiltro = "", matSit = "", matBusca = "", matEdit = "";
 let filtro = "", virado = false, escolhida = "", topicoEscolhido = "";
 const novoEdital = (nome = "", i = id()) => ({ ...vazio(), id: i, edital: nome });
 let conta, dados;
@@ -273,32 +273,60 @@ const views = {
   },
   Material() {
     const lista = dados.materiais || (dados.materiais = []);
-    const nomes = dados.disciplinas.map(d => [d.id, d.nome]);
-    const escolha = (vazia, valor) => {
-      const c = el("select", {}, ...[["", vazia], ...nomes].map(([v, n]) => el("option", { value: v, textContent: n })));
-      c.value = nomes.some(([v]) => v === valor) ? valor : "";
+    const emEdicao = lista.find(m => m.id === matEdit);
+    const nomeD = i => dados.disciplinas.find(d => d.id === i)?.nome || "Geral";
+    const nomeT = m => dados.disciplinas.find(d => d.id === m.d)?.topicos.find(t => t.id === m.t)?.nome || "";
+    const opcoes = (c, vazia, itens, valor) => {
+      c.replaceChildren(...[{ id: "", nome: vazia }, ...itens].map(x => el("option", { value: x.id, textContent: x.nome })));
+      c.value = itens.some(x => x.id === valor) ? valor : "";
       return c;
     };
-    const filtrar = escolha("Todas as disciplinas", matFiltro);
-    filtrar.onchange = () => { matFiltro = filtrar.value; render(); };
-    const disc = escolha("Geral (sem disciplina)", filtrar.value);
-    const titulo = el("input", { placeholder: "Título (ex.: Aula 01 - Crase)" });
-    const link = el("input", { type: "url", placeholder: "Link do Drive, vídeo ou site (opcional)" });
-    const nota = el("textarea", { placeholder: "Anotações (opcional)", rows: 5 });
-    const novo = cartao(texto("strong", "Novo material"), disc, titulo, link, nota, botao("Adicionar material", () => {
-      let url = link.value.trim();
-      if (url && !/^https?:\/\//i.test(url)) url = "https://" + url;
-      if (!titulo.value.trim() || (!url && !nota.value.trim())) { $("aviso").textContent = "Preencha o título e um link ou anotação."; return; }
-      lista.push({ id: id(), d: disc.value, titulo: titulo.value.trim(), url, nota: nota.value.trim() });
-      salvar();
-    }));
-    const itens = lista.filter(m => !filtrar.value || m.d === filtrar.value).map(m => cartao(
+    const filtrar = opcoes(el("select"), "Todas as disciplinas", dados.disciplinas, matFiltro);
+    const situacao = opcoes(el("select"), "Lidos e pendentes", [{ id: "p", nome: "Só pendentes" }, { id: "l", nome: "Só lidos" }], matSit);
+    const busca = el("input", { type: "search", placeholder: "Buscar por título ou anotação", value: matBusca });
+
+    const disc = opcoes(el("select"), "Geral (sem disciplina)", dados.disciplinas, emEdicao ? emEdicao.d : filtrar.value);
+    const topico = el("select");
+    const topicos = valor => opcoes(topico, "Sem tópico específico", dados.disciplinas.find(d => d.id === disc.value)?.topicos || [], valor);
+    topicos(emEdicao?.t); disc.onchange = () => topicos("");
+    const titulo = el("input", { placeholder: "Título (ex.: Aula 01 - Crase)", value: emEdicao?.titulo || "" });
+    const link = el("input", { type: "url", placeholder: "Link do Drive, vídeo ou site (opcional)", value: emEdicao?.url || "" });
+    const nota = el("textarea", { placeholder: "Anotações (opcional)", rows: 5, value: emEdicao?.nota || "" });
+    const form = cartao(texto("strong", emEdicao ? "Editar material" : "Novo material"), disc, topico, titulo, link, nota,
+      botao(emEdicao ? "Salvar alterações" : "Adicionar material", () => {
+        let url = link.value.trim();
+        if (url && !/^https?:\/\//i.test(url)) url = "https://" + url;
+        if (!titulo.value.trim() || (!url && !nota.value.trim())) { $("aviso").textContent = "Preencha o título e um link ou anotação."; return; }
+        const campos = { d: disc.value, t: topico.value, titulo: titulo.value.trim(), url, nota: nota.value.trim() };
+        if (emEdicao) Object.assign(emEdicao, campos); else lista.push({ id: id(), lido: false, ...campos });
+        matEdit = ""; salvar();
+      }),
+      emEdicao ? botao("Cancelar", () => { matEdit = ""; render(); }, "x") : "");
+
+    const itens = lista.map(m => ({ m, no: cartao(
       texto("strong", m.titulo),
-      texto("div", nomes.find(([v]) => v === m.d)?.[1] || "Geral", "mudo"),
+      texto("div", [nomeD(m.d), nomeT(m), m.lido ? "Lido" : "Pendente"].filter(Boolean).join(" · "), "mudo"),
       m.url ? el("div", {}, el("a", { href: m.url, target: "_blank", rel: "noopener", textContent: "Abrir link" })) : "",
       m.nota ? texto("p", m.nota, "nota") : "",
-      excluir(lista, m)));
-    return [filtrar, novo, ...(itens.length ? itens : [cartao("Nenhum material ainda.")])];
+      el("div", { className: "linha" },
+        botao(m.lido ? "Marcar como pendente" : "Marcar como lido", () => { m.lido = !m.lido; salvar(); }),
+        botao("Editar", () => { matEdit = m.id; render(); scrollTo(0, 0); }),
+        excluir(lista, m))) }));
+    const nada = cartao("Nenhum material encontrado.");
+    const limpar = x => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const aplicar = () => {
+      matFiltro = filtrar.value; matSit = situacao.value; matBusca = busca.value;
+      let n = 0;
+      for (const { m, no } of itens) {
+        no.hidden = !((!matFiltro || m.d === matFiltro) && (!matSit || (matSit === "l") === !!m.lido)
+          && limpar(m.titulo + " " + m.nota).includes(limpar(matBusca.trim())));
+        if (!no.hidden) n++;
+      }
+      nada.hidden = n > 0;
+    };
+    filtrar.onchange = situacao.onchange = busca.oninput = aplicar;
+    aplicar();
+    return [form, busca, filtrar, situacao, ...itens.map(i => i.no), nada];
   },
   "Revisões"() {
     const l = pendentes(), hoje = l.filter(([, t]) => t.prox <= dia()), depois = l.filter(([, t]) => t.prox > dia());
