@@ -58,7 +58,7 @@ function qResolver() {
   const fim = respondida ? [texto("strong", qAtual.resposta === q.gab ? "Você acertou!" : "Você errou."), texto("p", q.exp || "", "nota"),
     botao("Próxima questão", () => { qAtual = null; render(); })] : [texto("small", "Toque nas palavras para destacar.")];
   const apagar = botao("Excluir questão", () => { apagar.textContent = "Confirmar exclusão"; apagar.onclick = () => { qAtual = null; qBase.collection("questoes").doc(q.id).delete().catch(qFalha); }; }, "x");
-  return [...filtros, cartao(texto("small", [q.m, q.a, q.banca, q.ano].filter(Boolean).join(" · ")), el("p", { className: "nota" }, ...palavras), ...alts, ...fim), apagar];
+  return [...filtros, cartao(texto("small", [q.codigo, q.m, q.a, q.banca, q.ano, q.orgao, q.cargo].filter(Boolean).join(" · ")), q.base ? el("details", { open: true }, texto("summary", "Texto de apoio"), texto("p", q.base, "nota")) : "", el("p", { className: "nota" }, ...palavras), ...alts, ...fim), apagar];
 }
 function qCadastrar() {
   const campo = (k, dica, tag = "input", lista) => {
@@ -72,18 +72,18 @@ function qCadastrar() {
   const tipo = qSelect("Certo ou Errado", ["Alternativas"], rasc.tipo || "", v => { rasc.tipo = v; rasc.gab = ""; render(); });
   const opcoes = rasc.tipo ? ["A", "B", "C", "D", "E"] : ["Certo", "Errado"];
   const gab = qSelect("Gabarito", opcoes, rasc.gab || "", v => rasc.gab = v);
-  return [cartao(
+  return [qImportador(), cartao(
     sugestoes("materias", [...todas.map(d => d.nome), ...qLista.map(q => q.m)]), sugestoes("assuntos", todas.flatMap(d => d.topicos.map(t => t.nome))),
     campo("m", "Matéria", "input", "materias"), campo("a", "Assunto ou tópico", "input", "assuntos"),
-    campo("banca", "Banca ou concurso"), campo("ano", "Ano"), campo("enun", "Enunciado", "textarea"), tipo,
+    campo("banca", "Banca ou concurso"), campo("ano", "Ano"), campo("orgao", "Órgão"), campo("cargo", "Cargo"), campo("enun", "Enunciado", "textarea"), tipo,
     ...(rasc.tipo ? opcoes.map(l => campo("alt" + l, "Alternativa " + l)) : []), gab, campo("exp", "Explicação (opcional)", "textarea"),
     botao("Salvar questão", () => {
       const alts = rasc.tipo ? opcoes.map(l => (rasc["alt" + l] || "").trim()) : [];
       while (alts.length && !alts[alts.length - 1]) alts.pop();
       const g = opcoes.indexOf(rasc.gab);
       if (!rasc.m?.trim() || !rasc.enun?.trim() || g < 0 || (rasc.tipo && (alts.length < 2 || alts.includes("") || g >= alts.length))) return qFalha({ message: "preencha matéria, enunciado, alternativas em sequência e gabarito." });
-      qBase.collection("questoes").doc(id()).set({ m: rasc.m.trim(), a: rasc.a || "", banca: rasc.banca || "", ano: rasc.ano || "", enun: rasc.enun.trim(), alts, gab: g, exp: rasc.exp || "" }).catch(qFalha);
-      rasc = { m: rasc.m, a: rasc.a, banca: rasc.banca, ano: rasc.ano, tipo: rasc.tipo };
+      qBase.collection("questoes").doc(id()).set({ m: rasc.m.trim(), a: rasc.a || "", banca: rasc.banca || "", ano: rasc.ano || "", orgao: rasc.orgao || "", cargo: rasc.cargo || "", enun: rasc.enun.trim(), alts, gab: g, exp: rasc.exp || "" }).catch(qFalha);
+      rasc = { m: rasc.m, a: rasc.a, banca: rasc.banca, ano: rasc.ano, orgao: rasc.orgao, cargo: rasc.cargo, tipo: rasc.tipo };
       render();
     }))];
 }
