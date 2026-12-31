@@ -1,6 +1,11 @@
 // Questões e histórico pertencem à conta, não ao edital
 let qLista = [], qHist = [], qBase, qParar = [], qAba = "Resolver", qAtual = null, rasc = {};
-const qFiltro = { m: "", banca: "", erros: false };
+const qFiltro = { m: "", topico: "", situacao: "", banca: "", erros: false };
+// o PDF pode repetir a disciplina no começo do assunto; aqui ficam só os tópicos
+const qTopicos = q => (q.a || "").split(" , ").map(t => {
+  t = t.trim();
+  return q.m && t.startsWith(q.m) ? t.slice(q.m.length).replace(/^[\s>]+/, "") : t;
+}).filter(Boolean);
 const qNorm = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 const qUnicos = l => [...new Set(l.filter(Boolean))].sort();
 const qTaxa = l => l.length ? Math.round(100 * l.filter(r => r.ok).length / l.length) : 0;
@@ -29,15 +34,25 @@ function qResponder(q, i) {
   qBase.collection("historico").doc(r.d.slice(0, 7)).set({ r: firebase.firestore.FieldValue.arrayUnion(r) }, { merge: true }).catch(qFalha);
   render();
 }
+function qComentario(q) {
+  const campo = el("textarea", { placeholder: "Meu comentário: por que está certo ou errado?", rows: 4, value: qAtual.coment ?? q.comentario ?? "" });
+  campo.oninput = () => qAtual.coment = campo.value;
+  return [el("label", {}, "Meu comentário", campo), botao("Salvar comentário", () => {
+    qBase.collection("questoes").doc(q.id).set({ comentario: campo.value.trim() }, { merge: true })
+      .then(() => document.getElementById("aviso").textContent = "Comentário salvo").catch(qFalha);
+  })];
+}
 function qResolver() {
   const ultima = {};
   [...qHist].sort((a, b) => a.t - b.t).forEach(r => ultima[r.q] = r);
-  const fila = qLista.filter(q => (!qFiltro.m || q.m === qFiltro.m) && (!qFiltro.banca || q.banca === qFiltro.banca) && (!qFiltro.erros || ultima[q.id]?.ok === false))
+  const fila = qLista.filter(q => (!qFiltro.m || q.m === qFiltro.m) && (!qFiltro.banca || q.banca === qFiltro.banca) && (!qFiltro.topico || qTopicos(q).includes(qFiltro.topico)) && (!qFiltro.situacao || (qFiltro.situacao === "Já resolvidas") === !!ultima[q.id]) && (!qFiltro.erros || ultima[q.id]?.ok === false))
     .sort((a, b) => (ultima[a.id]?.t || 0) - (ultima[b.id]?.t || 0));
   const trocar = (k, v) => { qFiltro[k] = v; qAtual = null; render(); };
   const marca = el("input", { type: "checkbox", checked: qFiltro.erros, onchange: () => trocar("erros", marca.checked) });
   marca.style.width = "auto";
-  const filtros = [qSelect("Todas as matérias", qUnicos(qLista.map(q => q.m)), qFiltro.m, v => trocar("m", v)),
+  const filtros = [qSelect("Todas as matérias", qUnicos(qLista.map(q => q.m)), qFiltro.m, v => { qFiltro.topico = ""; trocar("m", v); }),
+    qSelect("Todos os tópicos", qUnicos(qLista.filter(q => !qFiltro.m || q.m === qFiltro.m).flatMap(qTopicos)), qFiltro.topico, v => trocar("topico", v)),
+    qSelect("Todas (resolvidas ou não)", ["Não resolvidas", "Já resolvidas"], qFiltro.situacao, v => trocar("situacao", v)),
     qSelect("Todas as bancas", qUnicos(qLista.map(q => q.banca)), qFiltro.banca, v => trocar("banca", v)),
     el("label", {}, marca, " Só caderno de erros")];
   let q = qAtual && qLista.find(x => x.id === qAtual.id);
@@ -55,10 +70,10 @@ function qResolver() {
       botao((q.alts.length ? "ABCDE"[i] + ") " : "") + a, () => qResponder(q, i), cls),
       respondida ? "" : botao("Riscar", () => { qAtual.riscadas.has(i) ? qAtual.riscadas.delete(i) : qAtual.riscadas.add(i); render(); }, "x"));
   });
-  const fim = respondida ? [texto("strong", qAtual.resposta === q.gab ? "Você acertou!" : "Você errou."), texto("p", q.exp || "", "nota"),
+  const fim = respondida ? [texto("strong", qAtual.resposta === q.gab ? "Você acertou!" : "Você errou."), texto("p", q.exp || "", "nota"), ...qComentario(q),
     botao("Próxima questão", () => { qAtual = null; render(); })] : [texto("small", "Toque nas palavras para destacar.")];
   const apagar = botao("Excluir questão", () => { apagar.textContent = "Confirmar exclusão"; apagar.onclick = () => { qAtual = null; qBase.collection("questoes").doc(q.id).delete().catch(qFalha); }; }, "x");
-  return [...filtros, cartao(texto("small", [q.codigo, q.m, q.a, q.banca, q.ano, q.orgao, q.cargo].filter(Boolean).join(" · ")), q.base ? el("details", { open: true }, texto("summary", "Texto de apoio"), texto("p", q.base, "nota")) : "", el("p", { className: "nota" }, ...palavras), ...alts, ...fim), apagar];
+  return [...filtros, cartao(texto("small", [q.codigo, q.m, qTopicos(q).join(", "), q.banca, q.ano, q.orgao, q.cargo].filter(Boolean).join(" · ")), q.base ? el("details", { open: true }, texto("summary", "Texto de apoio"), texto("p", q.base, "nota")) : "", el("p", { className: "nota" }, ...palavras), ...alts, ...fim), apagar];
 }
 function qCadastrar() {
   const campo = (k, dica, tag = "input", lista) => {

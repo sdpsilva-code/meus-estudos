@@ -8,8 +8,11 @@ function qLerTexto(texto) {
   const fechar = () => {
     if (!meta) return;
     const [assunto, prova = ""] = meta.t.split(/Provas?:/);
-    const i = assunto.indexOf(">");
-    metas[meta.n] = { codigo: meta.codigo, m: assunto.slice(0, i).trim(), a: assunto.slice(i + 1).trim(), prova: prova.replace(/(\.\.\.|…)\s*$/, "").trim() };
+    const limpo = assunto.replace(/^[\s>]+/, "").trim();
+    // alguns leitores de PDF não extraem o ">" entre disciplina e assunto
+    const disc = limpo.match(/^(Noções de \S+|Português|Matemática|Direito \S+)\s*>?\s*/);
+    const i = limpo.indexOf(">");
+    metas[meta.n] = { codigo: meta.codigo, m: i >= 0 ? limpo.slice(0, i).trim() : disc?.[1] || limpo, a: i >= 0 ? limpo.slice(i + 1).trim() : disc ? limpo.slice(disc[0].length) : "", prova: prova.replace(/(\.\.\.|…)\s*$/, "").trim() };
     meta = null;
   };
   for (const l of linhas) {
@@ -75,11 +78,11 @@ function qImportador() {
   };
   const materia = el("input", { placeholder: "Salvar na matéria (ex.: Língua Portuguesa)", value: qMateria });
   materia.oninput = () => qMateria = materia.value;
-  return cartao(texto("strong", "Importar PDF do Qconcursos (versão 3)"), arq, qStatus ? texto("p", qStatus) : "",
+  return cartao(texto("strong", "Importar PDF do Qconcursos (versão 4)"), arq, qStatus ? texto("p", qStatus) : "",
     ...(qPrevia.length ? [texto("p", `${qPrevia.length} questões prontas. 1ª: ${qPrevia[0].codigo} · ${qPrevia[0].banca} · ${qPrevia[0].orgao} · gabarito ${qPrevia[0].gab ? "Errado" : "Certo"}`), materia,
       botao("Salvar no meu caderno", () => {
         const lote = firebase.firestore().batch();
-        for (const { id: i, ...q } of qPrevia) lote.set(qBase.collection("questoes").doc(i), { ...q, m: qMateria.trim() || q.m });
+        for (const { id: i, ...q } of qPrevia) lote.set(qBase.collection("questoes").doc(i), { ...q, m: qMateria.trim() || q.m }, { merge: true }); // mantém o comentário ao reimportar
         lote.commit().catch(e => { aviso("Não foi salvo: " + e.message); render(); });
         aviso("Questões salvas"); qPrevia = []; qAba = "Resolver"; render();
       })] : []));
