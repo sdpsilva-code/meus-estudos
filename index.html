@@ -57,6 +57,13 @@ header{flex-wrap:wrap}
 .logo.grande{width:120px;height:120px}
 a{color:var(--blue);font-weight:700;overflow-wrap:anywhere}
 .nota{white-space:pre-wrap;overflow-wrap:anywhere}
+.marcado{background:var(--mark);color:#111}
+.alt{display:flex;gap:6px;margin:6px 0}
+.alt button:first-child{flex:1;text-align:left;color:var(--ink);font-weight:400}
+.alt .riscada{text-decoration:line-through;opacity:.45}
+.alt .certa{border:2px solid #2fae5b}
+.alt .errada{border:2px solid #e05252}
+button.sel{background:var(--mark);color:#111}
 </style>
 </head>
 <body>
@@ -393,5 +400,6 @@ if (typeof firebaseConfig === "undefined") {
   });
 }
 </script>
+<script src="questoes.js"></script>
 </body>
 </html>
