@@ -64,10 +64,21 @@ a{color:var(--blue);font-weight:700;overflow-wrap:anywhere}
 .alt .certa{border:2px solid #2fae5b}
 .alt .errada{border:2px solid #e05252}
 button.sel{background:var(--mark);color:#111}
+#tema{display:flex;padding:3px;border-radius:30px}
+#tema span{width:38px;line-height:28px;border-radius:30px;color:var(--mute)}
+#tema span:last-child,:root[data-tema=claro] #tema span:first-child{background:#5457d6;color:#fff}
+:root[data-tema=claro] #tema span:last-child{background:none;color:var(--mute)}
+body{padding-bottom:130px}
+#relogio{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;background:var(--card);border-top:3px solid var(--mark);padding:8px}
+#relogio select{flex:1 1 140px;max-width:260px;width:auto}
+.grafico{display:flex;gap:3px;height:220px;margin:12px 0}
+.dia{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;font-size:.75rem}
+.col{flex:1;width:100%;max-width:60px;display:flex;flex-direction:column-reverse}
+.bola{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px}
 </style>
 </head>
 <body>
-<header><img src="logo.png" alt="" class="logo"><strong>Meus estudos</strong><select id="troca" aria-label="Edital aberto" hidden></select><small id="aviso" role="status">Carregando…</small><button id="tema" type="button"></button><button id="sair" hidden>Sair</button></header>
+<header><img src="logo.png" alt="" class="logo"><strong>Meus estudos</strong><select id="troca" aria-label="Edital aberto" hidden></select><small id="aviso" role="status">Carregando…</small><button id="tema" type="button"><span>☀</span><span>☾</span></button><button id="sair" hidden>Sair</button></header>
 <section id="login" hidden>
 <img src="logo.png" alt="" class="logo grande">
 <div class="titulo">Meus estudos<b>Rumo à aprovação.</b></div>
@@ -81,7 +92,7 @@ button.sel{background:var(--mark);color:#111}
 <script>
 const tema = t => {
   document.documentElement.dataset.tema = t;
-  document.getElementById("tema").textContent = t === "claro" ? "Modo escuro" : "Modo claro";
+  document.getElementById("tema").setAttribute("aria-label", t === "claro" ? "Ativar modo escuro" : "Ativar modo claro");
   try { localStorage.setItem("tema", t); } catch (e) {}
 };
 let salvo = "escuro";
@@ -403,5 +414,6 @@ if (typeof firebaseConfig === "undefined") {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="questoes.js?v=4"></script>
 <script src="importar.js?v=4"></script>
+<script src="tempo.js?v=1"></script>
 </body>
 </html>
