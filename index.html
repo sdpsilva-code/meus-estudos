@@ -82,7 +82,7 @@ body{padding-bottom:130px}
 </style>
 </head>
 <body>
-<header><img src="logo.png" alt="" class="logo"><strong>Meus estudos</strong><select id="troca" aria-label="Edital aberto" hidden></select><small id="aviso" role="status">Carregando…</small><button id="tema" type="button"><span>☀</span><span>☾</span></button><button id="sair" hidden>Sair</button></header>
+<header><img src="logo.png" alt="" class="logo"><strong>Meus estudos</strong><select id="troca" aria-label="Edital aberto" hidden></select><small id="aviso" role="status">Carregando…</small><button id="apelido" type="button" class="x" title="Mudar como quero ser chamado" hidden></button><button id="tema" type="button"><span>☀</span><span>☾</span></button><button id="sair" hidden>Sair</button></header>
 <section id="login" hidden>
 <img src="logo.png" alt="" class="logo grande">
 <div class="titulo">Meus estudos<b>Rumo à aprovação.</b></div>
@@ -360,8 +360,20 @@ const views = {
       cartao(texto("strong", "Próximas"), ...depois.slice(0, 20).map(itemRevisao))];
   }
 };
+function perguntarNome() {
+  document.getElementById("janela")?.remove();
+  const campo = el("input", { value: conta.apelido || "", maxLength: 30, placeholder: "Ex.: Pedro", autocomplete: "nickname" });
+  const fundo = el("div", { id: "janela" });
+  fundo.append(cartao(texto("strong", "Como você quer ser chamado?"), campo, botao("Salvar", () => {
+    const n = campo.value.trim();
+    if (!n) return campo.focus();
+    conta.apelido = n; fundo.remove(); salvar();
+  })));
+  document.body.append(fundo);
+}
 function ir(nome) { tela = nome; render(); scrollTo(0, 0); }
 function render() {
+  $("apelido").textContent = conta.apelido ? `Olá, ${conta.apelido}` : "Definir nome";
   $("troca").replaceChildren(...conta.editais.map(e => el("option", { value: e.id, textContent: e.edital || "Edital sem nome" })));
   $("troca").value = dados.id;
   $("menu").replaceChildren(...(admin ? [...TELAS, "Administração"] : TELAS).map(n => botao(n, () => ir(n), n === tela ? "ativo" : "")));
@@ -375,6 +387,7 @@ if (typeof firebaseConfig === "undefined") {
   const auth = firebase.auth(), db = firebase.firestore();
   $("entrar").onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider().setCustomParameters({ prompt: "select_account" })).catch(e => $("erro").textContent = "Não foi possível entrar: " + e.message);
   $("sair").onclick = () => auth.signOut();
+  $("apelido").onclick = perguntarNome;
   auth.languageCode = "pt-BR";
   const recado = t => $("erro").textContent = t;
   const falha = e => recado({
@@ -409,7 +422,8 @@ if (typeof firebaseConfig === "undefined") {
     admin = false; autorizados = []; tela = "Painel";
     $("login").hidden = !!user; if (user) $("erro").textContent = ""; $("sair").hidden = !user; $("app").hidden = true;
     $("aviso").textContent = user ? "Carregando…" : "Entre para ver seus estudos.";
-    zerar(); $("troca").hidden = true;
+    zerar(); $("troca").hidden = true; $("apelido").hidden = true;
+    document.getElementById("janela")?.remove();
     if (!user) return;
     ref = db.collection("usuarios").doc(user.uid);
     // as regras só deixam o administrador ler esta lista
@@ -433,7 +447,9 @@ if (typeof firebaseConfig === "undefined") {
       }
       // tópicos já marcados como estudados entram na agenda de revisões
       conta.editais.forEach(e => e.disciplinas.forEach(d => d.topicos.forEach(t => { if (t.e && t.n === undefined) agendar(t, true); })));
-      $("troca").hidden = false;
+      $("troca").hidden = false; $("apelido").hidden = false;
+      // pergunta o nome no primeiro acesso, já com os dados do servidor
+      if (!conta.apelido && !s.metadata.fromCache && !document.getElementById("janela")) perguntarNome();
       $("app").hidden = false;
       $("aviso").textContent = s.metadata.fromCache ? "Sem conexão" : "Salvo";
       // não redesenha enquanto a pessoa digita
@@ -448,6 +464,6 @@ if (typeof firebaseConfig === "undefined") {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="questoes.js?v=4"></script>
 <script src="importar.js?v=4"></script>
-<script src="tempo.js?v=3"></script>
+<script src="tempo.js?v=4"></script>
 </body>
 </html>

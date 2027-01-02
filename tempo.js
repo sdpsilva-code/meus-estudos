@@ -62,7 +62,7 @@ function tJanela(reg) {
   const rev = el("input", { type: "checkbox" }); rev.style.width = "auto";
   const topico = dados.disciplinas.find(d => d.nome === reg.m)?.topicos.find(t => t.nome === reg.top);
   const fundo = el("div", { id: "janela" });
-  const nome = firebase.auth().currentUser?.displayName?.split(" ")[0] || "";
+  const nome = conta.apelido || "";
   fundo.append(cartao(texto("strong", `Como foi${nome ? ", " + nome : ""}?`), texto("small", `Tempo salvo: ${tFmt(reg.s)}`), qtd, ac, tipo, nota,
     topico ? el("label", {}, rev, " Agendar revisões deste tópico") : "",
     el("div", { className: "linha" }, botao("Pular", () => fundo.remove(), "x"), botao("Atualizar", () => {
