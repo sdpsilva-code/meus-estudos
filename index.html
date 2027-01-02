@@ -78,6 +78,7 @@ body{padding-bottom:130px}
 #janela{position:fixed;inset:0;z-index:20;background:#000b;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
 #janela .cartao{width:100%;max-width:420px;max-height:100%;overflow:auto;background:var(--bg)}
 .pizza{width:min(280px,80vw);aspect-ratio:1;border-radius:50%;margin:12px auto}
+#porEmail input,#porEmail button{width:100%;margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -85,7 +86,10 @@ body{padding-bottom:130px}
 <section id="login" hidden>
 <img src="logo.png" alt="" class="logo grande">
 <div class="titulo">Meus estudos<b>Rumo à aprovação.</b></div>
-<div class="cartao"><p>Entre com a sua conta Google autorizada.</p><button id="entrar" type="button">Entrar com Google</button><p id="erro" role="alert"></p></div>
+<div class="cartao"><p>Entre com uma conta autorizada.</p><button id="entrar" type="button">Entrar com Google</button>
+<p>ou</p>
+<form id="porEmail"><input id="email" type="email" autocomplete="email" placeholder="E-mail" required><input id="senha" type="password" autocomplete="current-password" placeholder="Senha" minlength="6" required><button>Entrar com e-mail</button></form>
+<div class="linha"><button id="criar" type="button" class="x">Criar conta</button><button id="esqueci" type="button" class="x">Esqueci a senha</button></div><p id="erro" role="alert"></p></div>
 </section>
 <div class="corpo" id="app" hidden><nav id="menu"></nav><main id="tela"></main></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -371,8 +375,35 @@ if (typeof firebaseConfig === "undefined") {
   const auth = firebase.auth(), db = firebase.firestore();
   $("entrar").onclick = () => auth.signInWithPopup(new firebase.auth.GoogleAuthProvider().setCustomParameters({ prompt: "select_account" })).catch(e => $("erro").textContent = "Não foi possível entrar: " + e.message);
   $("sair").onclick = () => auth.signOut();
+  auth.languageCode = "pt-BR";
+  const recado = t => $("erro").textContent = t;
+  const falha = e => recado({
+    "auth/email-already-in-use": "Este e-mail já tem conta. Entre ou use Esqueci a senha.",
+    "auth/weak-password": "A senha precisa ter pelo menos 6 caracteres.",
+    "auth/invalid-credential": "E-mail ou senha incorretos.",
+    "auth/wrong-password": "E-mail ou senha incorretos.",
+    "auth/user-not-found": "E-mail ou senha incorretos.",
+    "auth/invalid-login-credentials": "E-mail ou senha incorretos.",
+    "auth/invalid-email": "E-mail inválido.",
+    "auth/too-many-requests": "Muitas tentativas. Aguarde alguns minutos."
+  }[e.code] || e.message);
+  const campos = () => [$("email").value.trim(), $("senha").value];
+  $("porEmail").onsubmit = ev => { ev.preventDefault(); recado("Entrando…"); auth.signInWithEmailAndPassword(...campos()).catch(falha); };
+  $("criar").onclick = () => { if ($("porEmail").reportValidity()) auth.createUserWithEmailAndPassword(...campos()).catch(falha); };
+  $("esqueci").onclick = () => {
+    const [email] = campos();
+    if (!email) return recado("Digite o e-mail no campo acima.");
+    auth.sendPasswordResetEmail(email).then(() => recado("Se houver uma conta, o link para definir a senha chegará por e-mail.")).catch(falha);
+  };
   $("troca").onchange = () => { abrir($("troca").value); salvar(); };
   auth.onAuthStateChanged(user => {
+    // conta por senha só entra depois de confirmar o e-mail
+    if (user && !user.emailVerified) {
+      recado(`Confirme o e-mail pelo link enviado para ${user.email} (veja o spam) e entre novamente.`);
+      user.sendEmailVerification().catch(() => {}).finally(() => auth.signOut());
+      return;
+    }
+    $("senha").value = "";
     if (parar) parar();
     if (pararAdm) pararAdm();
     admin = false; autorizados = []; tela = "Painel";
