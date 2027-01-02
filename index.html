@@ -360,6 +360,33 @@ const views = {
       cartao(texto("strong", "Próximas"), ...depois.slice(0, 20).map(itemRevisao))];
   }
 };
+// define a senha de quem já está logado, sem depender de link por e-mail
+function areaSenha() {
+  const user = firebase.auth().currentUser;
+  if (!user) return [];
+  const senha = el("input", { type: "password", autocomplete: "new-password", placeholder: "Nova senha (mínimo 6 caracteres)" });
+  const recado = el("p", {});
+  const gravar = async () => {
+    try {
+      await user.linkWithCredential(firebase.auth.EmailAuthProvider.credential(user.email, senha.value));
+    } catch (e) {
+      if (e.code !== "auth/provider-already-linked" && e.code !== "auth/email-already-in-use") throw e;
+      await user.updatePassword(senha.value);
+    }
+  };
+  return [el("p", {}, `Senha para entrar com ${user.email}`), senha, botao("Salvar senha", async () => {
+    if (senha.value.length < 6) return recado.textContent = "Use pelo menos 6 caracteres.";
+    try {
+      await gravar().catch(async e => {
+        // o Firebase pede login recente para mexer na senha
+        if (e.code !== "auth/requires-recent-login" || !user.providerData.some(p => p.providerId === "google.com")) throw e;
+        await user.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
+        await gravar();
+      });
+      senha.value = ""; recado.textContent = "Senha salva.";
+    } catch (e) { recado.textContent = e.code === "auth/requires-recent-login" ? "Saia, entre novamente e tente de novo." : "Não foi possível: " + e.message; }
+  }), recado];
+}
 function perguntarNome() {
   document.getElementById("janela")?.remove();
   const campo = el("input", { value: conta.apelido || "", maxLength: 30, placeholder: "Ex.: Pedro", autocomplete: "nickname" });
@@ -368,7 +395,7 @@ function perguntarNome() {
     const n = campo.value.trim();
     if (!n) return campo.focus();
     conta.apelido = n; fundo.remove(); salvar();
-  })));
+  }), ...areaSenha(), conta.apelido ? botao("Fechar", () => fundo.remove(), "x") : ""));
   document.body.append(fundo);
 }
 function ir(nome) { tela = nome; render(); scrollTo(0, 0); }
