@@ -77,10 +77,6 @@ function tJanela(reg) {
   document.body.append(fundo);
 }
 
-// linhas no formato Matéria;horas:minutos:segundos
-const tLerHistorico = txt => txt.split("\n").map(l => l.trim().match(/^(.+);(\d+):(\d\d):(\d\d)$/)).filter(Boolean)
-  .map((x, i) => ({ t: i, d: "", m: x[1].trim(), top: "", s: +x[2] * 3600 + +x[3] * 60 + +x[4], hist: true }));
-
 function tPizza(grupos) {
   const total = grupos.reduce((a, g) => a + g[1], 0);
   if (!total) return [texto("p", "Sem registros neste período.", "mudo")];
@@ -136,13 +132,6 @@ views.Acompanhamento = () => {
   } else {
     const campo = (k, tipo, dica) => { const c = el("input", { type: tipo, placeholder: dica, value: tRasc[k] }); c.oninput = () => tRasc[k] = c.value; return c; };
     const materia = campo("m", "text", "Matéria"); materia.setAttribute("list", "tmaterias");
-    const arq = el("input", { type: "file", accept: ".txt" });
-    arq.onchange = () => arq.files[0].text().then(txt => {
-      const r = tLerHistorico(txt);
-      if (!r.length) return tErro({ message: "nenhum total reconhecido no arquivo." });
-      // documento próprio: importar de novo substitui, sem duplicar
-      return tBase.collection("tempo").doc("aprovado").set({ r });
-    }).catch(tErro);
     const recentes = tLista.filter(r => !r.hist).sort((a, b) => b.t - a.t).slice(0, 10).map(r => {
       const x = botao("Excluir", () => { x.textContent = "Confirmar exclusão"; x.onclick = () => tBase.collection("tempo").doc(r.d.slice(0, 7)).set({ r: firebase.firestore.FieldValue.arrayRemove(r) }, { merge: true }).catch(tErro); }, "x");
       return el("div", { className: "linha topico" }, el("div", {}, texto("div", `${r.m} · ${tFmt(r.s)}`), texto("small", [br(r.d), r.top, r.tipo, r.q ? `${r.ac}/${r.q} acertos` : "", r.nota].filter(Boolean).join(" · "))), x);
@@ -154,7 +143,6 @@ views.Acompanhamento = () => {
           if (!tRasc.d || !tRasc.m.trim() || v <= 0) return tErro({ message: "preencha data, matéria e tempo." });
           tGravar({ t: Date.now(), d: tRasc.d, m: tRasc.m.trim(), top: "", s: v }); tRasc = { d: tRasc.d, m: "", h: "", min: "" }; render();
         })),
-      cartao(texto("strong", "Importar totais do Aprovado"), texto("small", "Entram só no período Total."), arq),
       cartao(texto("strong", "Últimos registros"), ...recentes)];
   }
   return [botoes(["Desempenho", "Linha do tempo", "Tempo de estudo", "Tipo de estudo"], tAba, v => tAba = v),
